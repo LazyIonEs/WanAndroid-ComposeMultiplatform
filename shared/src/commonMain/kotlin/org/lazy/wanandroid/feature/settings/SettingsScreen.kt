@@ -2,6 +2,7 @@ package org.lazy.wanandroid.feature.settings
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -14,6 +15,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,15 +27,22 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.compose.viewmodel.koinViewModel
+import org.lazy.wanandroid.LocalIsDesktopLayout
 import org.lazy.wanandroid.core.data.model.DarkThemeConfig
 import org.lazy.wanandroid.feature.ui.FeedSectionHeading
+import org.lazy.wanandroid.feature.ui.FeedVerticalScrollbar
+import org.lazy.wanandroid.getPlatform
 
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel = koinViewModel()) {
+    val isDesktop = LocalIsDesktopLayout.current
+    val modKey = if (getPlatform().name.startsWith("macOS", ignoreCase = true)) "⌘" else "Ctrl+"
     val theme by viewModel.darkThemeConfig.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
+    val listState = rememberLazyListState()
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.widthIn(max = 760.dp).fillMaxSize(),
             contentPadding = PaddingValues(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -98,9 +107,30 @@ fun SettingsScreen(viewModel: SettingsViewModel = koinViewModel()) {
                         ListItem(
                             leadingContent = { Icon(Icons.Rounded.Refresh, null, tint = MaterialTheme.colorScheme.primary) },
                             headlineContent = { Text("刷新，发现新内容") },
-                            supportingContent = { Text("下拉列表获取最新文章，滑到末尾会自动加载更多。") },
+                            supportingContent = {
+                                Text(
+                                    if (isDesktop) {
+                                        "右键或按 ${modKey}R / F5 刷新当前列表，滚轮滑到底部自动加载更多。"
+                                    } else {
+                                        "下拉列表获取最新文章，滑到末尾会自动加载更多。"
+                                    }
+                                )
+                            },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         )
+                        if (isDesktop) {
+                            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                            ListItem(
+                                leadingContent = { Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.primary) },
+                                headlineContent = { Text("键盘高效导航与右键菜单") },
+                                supportingContent = {
+                                    Text(
+                                        "使用 ${modKey}K 快捷搜索，${modKey}1–6 切换频道，${modKey}\\ 折叠侧边栏，${modKey}⇧F 专注阅读，右键文章卡片可快速复制链接或浏览器打开。"
+                                    )
+                                },
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            )
+                        }
                         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                         ListItem(
                             leadingContent = { Icon(Icons.Rounded.Favorite, null, tint = MaterialTheme.colorScheme.primary) },
@@ -135,5 +165,6 @@ fun SettingsScreen(viewModel: SettingsViewModel = koinViewModel()) {
                 )
             }
         }
+        FeedVerticalScrollbar(listState = listState)
     }
 }

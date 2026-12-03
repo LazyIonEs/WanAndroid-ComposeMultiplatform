@@ -91,7 +91,10 @@ val entryModule = module {
         metadata = ListDetailSceneStrategy.extraPane()
     ) {
         val navigator = LocalNavigator.current
-        AuthScreen(onAuthSuccess = navigator::goBack)
+        AuthScreen(
+            onAuthSuccess = navigator::goBack,
+            onBack = navigator::goBack,
+        )
     }
 
     navigation<CoinRankNavKey>(

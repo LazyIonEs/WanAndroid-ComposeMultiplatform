@@ -16,6 +16,7 @@ kotlin {
         implementation(projects.shared)
 
         implementation(compose.desktop.currentOs)
+        implementation(libs.compose.foundation)
         implementation(libs.compose.material3)
         implementation(libs.compose.runtime)
         implementation(libs.compose.ui)
@@ -23,9 +24,10 @@ kotlin {
         implementation(project.dependencies.platform(libs.koin.bom))
         implementation(libs.koin.core)
         implementation(libs.nucleus.application)
-        implementation(libs.nucleus.decorated.window.tao)
+        implementation(libs.nucleus.window.runtime)
         implementation(libs.nucleus.core.runtime)
         implementation(libs.nucleus.darkmode)
+        implementation(libs.nucleus.menu.macos)
     }
 }
 

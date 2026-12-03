@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
+import org.lazy.wanandroid.LocalIsDesktopLayout
 import org.lazy.wanandroid.collectArticleId
 import org.lazy.wanandroid.core.data.repository.SessionRepository
 import org.lazy.wanandroid.core.network.model.Article
@@ -79,11 +80,17 @@ fun ArticleFeedScreen(
         modifier = Modifier.fillMaxSize(),
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            val isDesktop = LocalIsDesktopLayout.current
             LazyColumn(
                 state = listState,
                 modifier = Modifier.widthIn(max = 760.dp).fillMaxSize(),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 112.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(
+                    start = if (isDesktop) 16.dp else 20.dp,
+                    end = if (isDesktop) 16.dp else 20.dp,
+                    top = if (isDesktop) 12.dp else 8.dp,
+                    bottom = if (isDesktop) 24.dp else 112.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(if (isDesktop) 10.dp else 12.dp),
             ) {
                 if (section == "home") {
                     if (banners.isNotEmpty()) {
@@ -103,13 +110,15 @@ fun ArticleFeedScreen(
                             )
                         }
                     }
-                    item(key = "quick-actions", contentType = "quick-actions") {
-                        HomeQuickActionsRow(
-                            onOpenSearch = onOpenSearch,
-                            onOpenCollect = onOpenCollect,
-                            onOpenCoinRank = onOpenCoinRank,
-                            onOpenProjects = onOpenProjects,
-                        )
+                    if (!isDesktop) {
+                        item(key = "quick-actions", contentType = "quick-actions") {
+                            HomeQuickActionsRow(
+                                onOpenSearch = onOpenSearch,
+                                onOpenCollect = onOpenCollect,
+                                onOpenCoinRank = onOpenCoinRank,
+                                onOpenProjects = onOpenProjects,
+                            )
+                        }
                     }
                 } else {
                     item(key = "editorial-header", contentType = "header") {
@@ -225,6 +234,7 @@ fun ArticleFeedScreen(
                     }
                 }
             }
+            FeedVerticalScrollbar(listState = listState)
         }
     }
 }

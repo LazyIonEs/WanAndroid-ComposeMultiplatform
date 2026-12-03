@@ -5,7 +5,7 @@ import react from '@vitejs/plugin-react';
 // Deployments need the equivalent reverse proxy (see deploy/nginx.conf).
 const apiProxy: Record<string, ProxyOptions> = {
   '/api': {
-    target: 'https://www.wanandroid.com',
+    target: 'https://wanandroid.com',
     changeOrigin: true,
     secure: true,
     rewrite: (path) => path.replace(/^\/api(?=\/|$)/, ''),

@@ -37,6 +37,7 @@ class FeedStore(
 
     companion object {
         private const val SEARCH_HISTORY_KEY = "wanandroid_search_history_v1"
+        private const val SESSION_HINT_KEY = "wanandroid_session_hint_v1"
         private const val MAX_SEARCH_HISTORY = 12
     }
 
@@ -122,7 +123,7 @@ class FeedStore(
         if (!scope.isActive) return
         scope.launch {
             try {
-                if (!service.hasSavedSession()) return@launch
+                if (!service.hasSavedSession() && storage.getString(SESSION_HINT_KEY) != "1") return@launch
                 val profile = service.userInfo()
                 ensureActive()
                 applyUserProfile(profile.userInfo, profile.coinInfo)
@@ -704,6 +705,7 @@ class FeedStore(
     }
 
     private fun applyLoggedInUser(user: UserInfo, message: String) {
+        storage.putString(SESSION_HINT_KEY, "1")
         val mergedCollected = (state.value.collectedIds + user.collectIds).distinct()
         mutableState.value = state.value.copy(
             user = user,
@@ -717,6 +719,7 @@ class FeedStore(
 
     private fun applyUserProfile(user: UserInfo?, coinInfo: org.lazy.wanandroid.core.network.model.CoinInfo?) {
         val currentUser = user ?: state.value.user
+        if (currentUser != null) storage.putString(SESSION_HINT_KEY, "1")
         val collected = user?.collectIds?.distinct() ?: state.value.collectedIds
         mutableState.value = state.value.copy(
             user = currentUser,
@@ -732,6 +735,7 @@ class FeedStore(
     }
 
     private fun clearSessionState(message: String?) {
+        storage.putString(SESSION_HINT_KEY, null)
         mutableState.value = state.value.copy(
             user = null,
             coinInfo = null,

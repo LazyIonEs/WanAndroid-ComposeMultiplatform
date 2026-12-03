@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.ui.NavDisplay
 import androidx.window.core.layout.WindowSizeClass
+import kotlinx.coroutines.flow.SharedFlow
 import org.koin.compose.KoinApplication
 import org.koin.compose.navigation3.koinEntryProvider
 import org.koin.compose.viewmodel.koinViewModel
@@ -283,6 +284,12 @@ private fun FloatingActionBar(
 
 val LocalWindowAdaptiveInfo = staticCompositionLocalOf<WindowAdaptiveInfo> { error("No WindowAdaptiveInfo provided") }
 val LocalAppState = staticCompositionLocalOf<AppState> { error("No AppState provided") }
+val LocalIsDesktopLayout = staticCompositionLocalOf { false }
+val LocalSelectedArticleKey = staticCompositionLocalOf<String?> { null }
+val LocalDesktopRefreshEvents = staticCompositionLocalOf<SharedFlow<Unit>?> { null }
+val LocalDesktopMessage = staticCompositionLocalOf<((String) -> Unit)?> { null }
+val LocalDesktopReaderFocused = staticCompositionLocalOf { false }
+val LocalToggleDesktopReaderFocused = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 @Preview(showBackground = true)
 @Composable

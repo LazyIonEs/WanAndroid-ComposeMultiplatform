@@ -25,11 +25,12 @@ object WanAccents {
 @Composable
 fun AppTheme(
     darkThemeConfig: DarkThemeConfig,
+    systemDarkTheme: Boolean = isSystemInDarkTheme(),
     typography: Typography = MaterialTheme.typography,
     content: @Composable () -> Unit
 ) {
     val useDarkTheme = when (darkThemeConfig) {
-        DarkThemeConfig.FOLLOW_SYSTEM -> isSystemInDarkTheme()
+        DarkThemeConfig.FOLLOW_SYSTEM -> systemDarkTheme
         DarkThemeConfig.LIGHT -> false
         DarkThemeConfig.DARK -> true
     }

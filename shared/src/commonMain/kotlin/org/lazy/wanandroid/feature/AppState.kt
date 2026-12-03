@@ -12,12 +12,13 @@ import org.lazy.wanandroid.navigation.rememberNavigationState
 
 @Composable
 fun rememberAppState(
+    topLevelKeys: Set<androidx.navigation3.runtime.NavKey> = TOP_LEVEL_NAV_KEYS,
     coroutineScope: CoroutineScope = rememberCoroutineScope(),
 ): AppState {
     val navigationState =
         rememberNavigationState(
             startKey = HomeNavKey,
-            topLevelKeys = TOP_LEVEL_NAV_KEYS
+            topLevelKeys = topLevelKeys
         )
 
     return remember(

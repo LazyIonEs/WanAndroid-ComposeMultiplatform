@@ -125,19 +125,36 @@ class NavigationState(
 fun NavigationState.toEntries(
     entryProvider: (NavKey) -> NavEntry<NavKey>,
 ): SnapshotStateList<NavEntry<NavKey>> {
-    val decoratedEntries = subStacks.mapValues { (_, stack) ->
-        val decorators = listOf(
-            rememberSaveableStateHolderNavEntryDecorator<NavKey>(),
-            rememberViewModelStoreNavEntryDecorator<NavKey>(),
-        )
-        rememberDecoratedNavEntries(
-            backStack = stack,
-            entryDecorators = decorators,
-            entryProvider = entryProvider,
-        )
-    }
+    val decoratedEntries = rememberDecoratedSubStacks(entryProvider)
 
     return topLevelStack
         .flatMap { decoratedEntries[it] ?: emptyList() }
         .toMutableStateList()
+}
+
+/**
+ * Convert only the active top-level sub stack into NavEntries for Desktop single-rail navigation,
+ * while decorating all sub stacks so ViewModelStores and saved UI state persist across rail switches.
+ */
+@Composable
+fun NavigationState.toCurrentSubStackEntries(
+    entryProvider: (NavKey) -> NavEntry<NavKey>,
+): SnapshotStateList<NavEntry<NavKey>> {
+    val decoratedEntries = rememberDecoratedSubStacks(entryProvider)
+    return (decoratedEntries[currentTopLevelKey] ?: emptyList()).toMutableStateList()
+}
+
+@Composable
+private fun NavigationState.rememberDecoratedSubStacks(
+    entryProvider: (NavKey) -> NavEntry<NavKey>,
+): Map<NavKey, List<NavEntry<NavKey>>> = subStacks.mapValues { (_, stack) ->
+    val decorators = listOf(
+        rememberSaveableStateHolderNavEntryDecorator<NavKey>(),
+        rememberViewModelStoreNavEntryDecorator<NavKey>(),
+    )
+    rememberDecoratedNavEntries(
+        backStack = stack,
+        entryDecorators = decorators,
+        entryProvider = entryProvider,
+    )
 }
