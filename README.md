@@ -1,93 +1,174 @@
 # WanAndroid
 
-Kotlin Multiplatform 玩 Android 客户端。Android 与桌面端共用 Compose Multiplatform / Material 3 界面；iOS 使用 SwiftUI，Web 使用 React 和原生 DOM。
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org/)
+[![Compose Multiplatform](https://img.shields.io/badge/Compose%20Multiplatform-1.13.0-4285F4?logo=jetpackcompose&logoColor=white)](https://www.jetbrains.com/compose-multiplatform/)
+[![Nucleus Desktop](https://img.shields.io/badge/Nucleus%20Desktop-3.0.1-1F2937)](https://github.com/NucleusFramework/Nucleus)
+[![SwiftUI](https://img.shields.io/badge/SwiftUI-iOS%2018.2%2B-F05138?logo=swift&logoColor=white)](https://developer.apple.com/xcode/swiftui/)
+[![React](https://img.shields.io/badge/React-18%20%2B%20TypeScript%205.8-61DAFB?logo=react&logoColor=20232A)](https://react.dev/)
+[![Platforms](https://img.shields.io/badge/Platforms-Android%20%7C%20Desktop%20%7C%20iOS%20%7C%20Web-10B981)](#platform--ui-matrix)
 
-## 模块边界
+**English** | [简体中文](README.zh-CN.md)
 
-- `sharedLogic`：不依赖 Compose 的共享业务逻辑，包含 Ktor 请求、接口模型、首页/广场分页、项目分类与分页、HTML 文本清理、错误重试和并发取消。目标为 Android、JVM、iOS 和 Kotlin/JS。
-- `shared`：Android 与桌面共用的 Compose UI、导航、主题偏好和文章 WebView，以及 Paging 3 `PagingSource → Pager → cachedIn`、ViewModel 与数据服务。
-- `androidApp`：Android 应用入口。
-- `iosApp`：SwiftUI 原生页面，通过 `SharedLogic.framework` 的状态订阅桥接业务逻辑，文章在 Safari 阅读器中打开。
-- `webApp`：React + TypeScript + Vite，消费 Kotlin/JS 导出的 `WanAndroidWebClient`，不包含 Compose/Wasm。
-- `desktopApp`：Nucleus Tao 基础窗口、应用生命周期与打包入口；macOS、Windows、Linux 均直接运行 `shared.App()` 的 Material 3 界面，不再包含三套平台样式适配器。
+A cross-platform client for the [WanAndroid](https://www.wanandroid.com/) (`玩 Android`) developer community. It shares UI-independent Kotlin Multiplatform networking, session persistence, pagination policy, and domain state across **Android**, **Desktop (macOS, Windows, Linux)**, **iOS**, and **Web**, while pairing every target with an idiomatic UI layer.
 
-`WanAndroidClient` 为 SwiftUI/React 提供 `start`、`refresh`、`loadMore`、`selectProject`、`watch` 和 `close`，两端订阅同一状态的 JSON 快照。Android/桌面端由 Paging 3 管理加载状态、预取、缓存与重试。四端复用共享 HTTP 服务、模型、分页起点/末页规则和文本清理；界面层不重复实现接口。释放页面宿主时取消订阅并关闭 client。
+---
 
-## 页面
+## Platform & UI Matrix
 
-四端均提供首页（含置顶）、广场、项目分类列表和主题设置。列表支持加载状态、空态、刷新、分页、错误重试与文章跳转。共享层使用服务端的 `over/pageCount` 判断末页，避免广场过滤文章导致少于 page_size 时错误结束分页。项目切换取消旧请求，防止过期响应覆盖当前分类。
+| Target | Module | UI Toolkit | State & Navigation | Article Reader |
+| --- | --- | --- | --- | --- |
+| **Android** (API 24+) | `:androidApp` + `:shared` | Compose Multiplatform + Material 3 Expressive (`HorizontalFloatingToolbar`, `PullToRefreshBox`, Adaptive panes) | Koin + AndroidX `ViewModel` + Paging 3 + Navigation 3 | In-app `ComposeNativeWebview` |
+| **Desktop** (macOS, Windows, Linux) | `:desktopApp` + `:shared` | Compose Multiplatform + Nucleus 3 (`DecoratedWindow`, macOS Glass sidebar & native menu bar, Windows Mica, Linux window controls) | Koin + `DesktopShellState` + Paging 3 + Navigation 3 split-pane workspace | Embedded `ComposeNativeWebview` with reader toolbar & focus mode |
+| **iOS** (18.2+, arm64) | `iosApp` + `:sharedLogic` | Native SwiftUI (`TabView` with iOS 26 search-tab & Liquid Glass progressive enhancement, `List.refreshable`) | `WanAndroidStore` (`@MainActor`) observing `SharedLogic.framework` JSON snapshots | `SFSafariViewController` + system share sheet |
+| **Web** (Modern browsers) | `webApp` + `:sharedLogic` | React 18 + TypeScript + semantic HTML/CSS + Vite 7 (no Wasm/Canvas runtime) | `useWanAndroid` hook consuming `@JsExport WanAndroidWebClient` + hash routing | New tab (`noopener noreferrer`) over validated `http(s)` URLs |
 
-列表顶部不再显示重复的页面标题和刷新按钮。Android 使用 Material 3 `PullToRefreshBox` 下拉刷新；Android/桌面使用 Paging 3 `LazyPagingItems` 自动分页。桌面通过 Compose 右键菜单“刷新”或列表内 `⌘R` / `Ctrl+R` / `F5` 刷新，避免鼠标滚轮缺少触摸释放事件导致刷新箭头挂起。iOS 使用 SwiftUI `List.refreshable` 与列表页尾 `onAppear`，Web 使用浏览器原生滚动和 `IntersectionObserver` 触底加载。Web 下拉刷新由浏览器支持情况决定，支持时重新加载页面；桌面浏览器可使用系统刷新快捷键。没有自行模拟拖拽手势。
+---
 
-首次加载、空文章、空项目分类、请求失败与全部加载完成均有缺省状态。分页失败后停止自动请求，只重试失败页；下拉刷新和追加失败保留已显示内容。接口返回空页但仍有后续页时继续推进。
+## Architecture Overview
 
-接口依据 [玩 Android 开放 API](https://www.wanandroid.com/blog/show/2)：
+```mermaid
+flowchart TB
+    API["WanAndroid Open API"]
+    SL["sharedLogic (KMP Core: Ktor 3, PersistentCookiesStorage, Ksoup, ArticleFeedPolicy, FeedStore, WanAndroidClient / WanAndroidWebClient)"]
+    SH["shared (Compose Multiplatform UI: Koin 4, SessionRepository, Paging 3, Navigation 3, Material 3 + MaterialKolor + Coil 3)"]
+    AND["androidApp (Android Entry)"]
+    DSK["desktopApp (Nucleus 3 Desktop Shell)"]
+    IOS["iosApp (SwiftUI + SharedLogic.framework)"]
+    WEB["webApp (React 18 + Vite 7 + Kotlin/JS)"]
 
-| 内容 | 接口 | 起始页 |
-| --- | --- | --- |
-| 首页 | `article/list/{page}/json`、`article/top/json` | 0 |
-| 广场 | `user_article/list/{page}/json` | 0 |
-| 项目分类 | `project/tree/json` | — |
-| 项目列表 | `project/list/{page}/json?cid={id}` | 1 |
+    API --> SL
+    SL --> SH
+    SH --> AND
+    SH --> DSK
+    SL --> IOS
+    SL --> WEB
+```
 
-所有分页请求固定 `page_size=20`，重试失败页不会跳页。
+### Why `:sharedLogic` Is Separated from `:shared`
 
-## 运行
+- **`:sharedLogic`** targets `android`, `jvm`, `iosArm64`, `iosSimulatorArm64`, and `js` with zero Compose, AndroidX Lifecycle, Paging 3, or Koin dependencies. `iosApp` consumes it as a static `SharedLogic.framework`, and `webApp` imports the generated ES module (`WanAndroidWebClient`) together with Kotlin/JS TypeScript declarations.
+- **`:shared`** targets `android` and `jvm`, building on `api(projects.sharedLogic)` to provide the shared Compose Multiplatform Material 3 Expressive interface, Navigation 3 routes, Paging 3 `PagingSource` pipelines, Koin DI modules, and embedded `ComposeNativeWebview` reader.
 
-需要 JDK 21、Android SDK 37；iOS 需要 Xcode；Web 需要 Node.js 22.12+。
+For full architectural details, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+---
+
+## Features
+
+- **Content Feeds & Discovery**: Home feed with `BannerCarousel` and pinned (`top`) articles, Community Plaza, and categorized Open-Source Projects with thumbnail previews (Coil 3 on Android/Desktop, SwiftUI `AsyncImage` with fallback on iOS, responsive cards on Web).
+- **Hot-Key Search & History**: Trending search keywords (`hotkey/json`), paginated keyword search, and persistent local search history (up to 12 recent queries with single-item removal and clear-all).
+- **Account & Session Persistence**: Sign in, sign up, sign out, and automatic session restoration via `PersistentCookiesStorage` with `AuthExpiredException` (`errorCode == -1001`) detection across platforms.
+- **Bookmarks (`Collect`)**: Optimistic collect/uncollect toggles across feeds, search results, and reader toolbars with automatic rollback on failure, plus a dedicated My Bookmarks view and external URL bookmarking (`lg/collect/add/json`).
+- **Points (`Coins`) & Leaderboard**: Personal level/rank/points summary, global points leaderboard (`coin/rank`), and paginated personal point history (`lg/coin/list`).
+- **Adaptive Design & Theming**: System / Light / Dark theme persistence, MaterialKolor `6.1.0` color palettes, Material 3 Adaptive single-to-dual-pane transitions, and desktop keyboard shortcuts (`⌘K` / `Ctrl+K`, `⌘1`–`⌘6`, `⌘\`, `⌘⇧F`, `⌘R` / `F5`).
+
+---
+
+## Repository Layout
+
+```text
+.
+├── androidApp/          # Android application entry point (MainActivity, Application)
+├── desktopApp/          # Nucleus 3 desktop shell, macOS native menu bar, packaging & GraalVM config
+├── iosApp/              # Native SwiftUI iOS client consuming SharedLogic.framework
+├── webApp/              # React 18 + TypeScript + Vite 7 client & nginx reverse-proxy template
+├── shared/              # Shared Compose Multiplatform UI, ViewModels, Paging 3, Navigation 3, Koin DI
+├── sharedLogic/         # UI-independent KMP networking, cookies, feed store, and native/JS bridges
+├── docs/                # Architecture, API/pagination rules, and desktop shell documentation
+├── gradle/              # Gradle wrapper (9.5.0) & version catalog (libs.versions.toml)
+└── package.json         # Root npm workspace orchestrating Kotlin/JS library & webApp builds
+```
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+- **JDK 21** (the Gradle 9.5.0 wrapper is included; GraalVM 25 Community is auto-provisioned by Nucleus only when running native-image tasks)
+- **Android SDK 37** (for `:androidApp` and Android library targets)
+- **Node.js >= 22.12** (for `webApp` and root npm workspace scripts)
+- **Xcode** with an **iOS 18.2+** SDK on macOS (for `iosApp`)
+
+### Quick Run Commands
+
+#### Android
 
 ```sh
-# Android
 ./gradlew :androidApp:assembleDebug
+```
 
-# Nucleus 桌面
+#### Desktop (JVM)
+
+```sh
+# Run the desktop application on JDK 21
 ./gradlew :desktopApp:run
 
-# Web：首次生成共享 JS 包并安装依赖
-npm run setup:web
-npm start
-# 生产构建（会重新生成共享业务包）
-npm run build:web
-npm run preview
+# Package a native installer for the current OS (DMG on macOS, NSIS on Windows, DEB on Linux)
+./gradlew :desktopApp:packageDistributionForCurrentOS
+```
 
-# iOS framework（也可直接在 Xcode 内构建，由 Build Phase 自动执行）
+See [docs/DESKTOP.md](docs/DESKTOP.md) for Compose Hot Reload, keyboard shortcuts, and GraalVM Native Image builds.
+
+#### Web
+
+```sh
+# First-time setup: build the Kotlin/JS sharedLogic package and install npm workspace dependencies
+npm run setup:web
+
+# Start the Vite development server at http://127.0.0.1:8080 (proxies /api/ -> https://wanandroid.com)
+npm start
+
+# Production build (rebuilds sharedLogic JS bundle, runs tsc, and builds webApp/dist)
+npm run build:web
+npm run preview   # Serves preview at http://127.0.0.1:8081
+```
+
+> [!IMPORTANT]
+> Production deployments must configure a same-origin `/api/` reverse proxy to `https://www.wanandroid.com/` with cookie domain/path rewriting because the upstream API does not expose browser CORS headers. See [webApp/README.md](webApp/README.md) and [webApp/deploy/nginx.conf](webApp/deploy/nginx.conf).
+
+#### iOS
+
+Open `iosApp/iosApp.xcodeproj` in Xcode and run the `iosApp` scheme on a simulator or device. The Xcode `Compile Kotlin Framework` build phase automatically invokes `:sharedLogic:embedAndSignAppleFrameworkForXcode`.
+
+```sh
+# Or build the simulator framework / unsigned Xcode project from the CLI
 ./gradlew :sharedLogic:linkDebugFrameworkIosSimulatorArm64
 open iosApp/iosApp.xcodeproj
 ```
 
-Web 的开发/预览服务器代理 `/api` 到玩 Android。生产环境也必须配置同源代理，不能仅将静态目录部署后期待接口跨域可用，参见 [Web 说明](webApp/README.md) 与 `webApp/deploy/nginx.conf`。
+See [iosApp/README.md](iosApp/README.md) for headless `xcodebuild` commands and Android Studio build-phase notes.
 
-桌面三端共用一套 Compose UI。Nucleus 不支持跨操作系统打包，Windows / Linux 安装包需在对应系统生成；当前仅验收 macOS。桌面打包配置位于 `desktopApp/build.gradle.kts`，GraalVM 工具链仅在 Native Image 任务中自动准备；常规 JVM 构建使用 JDK 21。
+---
 
-## 验证
+## Verification & Testing
+
+All shared tests run deterministically offline using Ktor `MockEngine` and controllable `ArticleService` test doubles:
 
 ```sh
-./gradlew :shared:jvmTest :sharedLogic:jvmTest :sharedLogic:jsNodeTest
+# Shared business logic & Paging/ViewModel unit tests (JVM + Node.js)
+./gradlew :sharedLogic:jvmTest :sharedLogic:jsNodeTest :shared:jvmTest
+
+# iOS Simulator unit tests (macOS with simulator runtime installed)
 ./gradlew :sharedLogic:iosSimulatorArm64Test
+
+# Android & Desktop compilation + Web TypeScript & production bundle check
 ./gradlew :androidApp:assembleDebug :desktopApp:compileKotlin
 npm run build:web
 ```
 
-测试通过可控的服务替身和 Ktor MockEngine 验证分页起点、固定参数、失败重试、分类切换竞态、HTML 清理及接口异常，不依赖线上数据。
+---
 
-## 最近验证（2026-09-28，macOS arm64）
+## Documentation
 
-- Paging 3 的 18 项分页/分类回归测试在 JVM 上通过；共享业务 18 项回归测试分别在 JVM、Node.js 上通过。
-- Android Debug APK 构建、连接设备安装成功；设备处于锁屏状态，未完成真机页面交互验收。
-- Xcode 模拟器目标构建成功，包括 `OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED=YES` 时自动调用 SharedLogic Gradle framework 任务；本机缺少有效模拟器运行时，`iosSimulatorArm64Test` 和模拟器界面运行尚未验证。
-- Web TypeScript/生产构建通过；真实接口触底加载使首页从 21 篇增至 40 篇、广场从 15 篇增至 24 篇，项目分类切换及 390px 移动布局已检查，生产预览无控制台错误。手机浏览器原生下拉刷新尚未真机验收。生产 JS 主包约 502 KB gzip，仍有 Vite 大包提示。
-- 桌面历史版本的 macOS `.app` 与 DMG 已验证；当前统一 Compose UI 的验证见下文。Windows/Linux 运行与安装包、GraalVM native image、签名和公证尚未在对应环境验证。
+- [Architecture Guide](docs/ARCHITECTURE.md) — Module boundaries, dual state-delivery model, cookie/session storage, and concurrency invariants.
+- [API & Data Rules](docs/API_AND_DATA.md) — Complete WanAndroid endpoint mapping, 0-based vs. 1-based pagination rules, error recovery, and Web proxy contract.
+- [Desktop Guide](docs/DESKTOP.md) — Nucleus 3 window shell, OS integrations, adaptive split-pane reader, shortcuts, and packaging/GraalVM builds.
+- [iOS Guide](iosApp/README.md) — SwiftUI implementation, iOS 26 progressive enhancements, Xcode build phase, and `WanAndroidStore`.
+- [Web Guide](webApp/README.md) — React + Kotlin/JS development, accessibility, and nginx deployment configuration.
 
-## 移动端界面优化（2026-09-30）
+---
 
-Android 与 iOS 使用绿色强调色、分级标题与宽松行距，分别保留 Material 3 与 SwiftUI 原生交互。首页增加广场和项目快捷入口，置顶文章使用强调卡片；广场突出作者与发布时间；项目页补充分区说明、真实分类数量、分类选中状态和项目简介。列表展示的数量为已载入条数，并非站点总量。iOS 项目保留远程封面及加载失败占位。
+## Acknowledgments
 
-Android 保留原有悬浮 Tab 栏和选中动画，列表底部预留空间；移除未接入功能的搜索按钮，文章页顶部显示真实标题。设置页由占位内容补齐为可保存的系统／浅色／深色主题、阅读说明与社区入口。iOS 设置页同步调整层级，并支持长按文章调用系统分享菜单。
-
-本轮 Android Debug APK、iOS 模拟器 Debug 构建与既有 18 项 Paging 回归测试通过。已在 Pixel 8 安装改版并检查真实首页、项目分类切换与设置页；iOS 模拟器已检查首页、深色与辅助功能大字体截图，完整页面交互仍需进一步验收。
-
-## 桌面端统一 Compose UI（2026-09-30）
-
-桌面端恢复使用共享 `App()`：三端共用 Material 3 页面、绿色主题、悬浮导航、文章卡片、项目分类和外观设置，宽屏阅读由 Material 3 Adaptive 处理。已删除 macOS UI、Fluent、Yaru 的代码、依赖、版本别名及系统选择测试；保留 Nucleus 基础窗口、WebView 和打包能力。
-
-桌面编译、18 项共享 Paging 3 回归测试和 macOS arm64 DMG 构建通过。新 `.app` 已实测悬浮导航、项目分类、主题切换、设置返回与文章双栏阅读；包内不再包含三套 UI 库及旧适配器类。DMG 从 112.58 MiB 降至 105.85 MiB，减少约 6.74 MiB。Windows / Linux 尚未实机验收。
+Powered by the [WanAndroid](https://www.wanandroid.com/) community and the [WanAndroid Open API](https://www.wanandroid.com/blog/show/2).

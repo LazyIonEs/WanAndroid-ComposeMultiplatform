@@ -1,15 +1,29 @@
-# iOS
+# WanAndroid iOS
 
-The iOS app uses SwiftUI for the home, plaza, project and settings screens. Article details use `SFSafariViewController`. It imports the UI-independent `SharedLogic` Kotlin framework for HTTP requests, pagination, project selection and feed state.
+**English** | [简体中文](README.zh-CN.md)
 
-## Run
+The iOS app provides a native **SwiftUI** interface backed by the UI-independent `SharedLogic` Kotlin Multiplatform framework (`SharedLogic.framework`). Swift owns navigation, appearance preferences, and presentation; networking, cookie persistence, pagination, search history, bookmarks, and coin state live in `:sharedLogic`.
 
-1. Install Xcode and an iOS simulator runtime. The app's deployment target is iOS 18.2; the current Kotlin targets support Apple Silicon simulators and arm64 devices.
-2. Set up the repository's Java 21 / Android SDK build prerequisites.
-3. Open `iosApp.xcodeproj`, select the `iosApp` scheme and an available simulator, then run. The build phase calls `:sharedLogic:embedAndSignAppleFrameworkForXcode` and links `SharedLogic` automatically.
-4. For a physical device, select your development team in the target's Signing & Capabilities settings.
+---
 
-From the repository root, an unsigned simulator build can also be run with:
+## Features & Screens
+
+- **Home (`ArticleFeedView`)**: `BannerCarouselView`, pinned (`top`) articles, quick navigation chips, pull-to-refresh (`List.refreshable`), and `onAppear` infinite pagination.
+- **Plaza & Projects (`ArticleFeedView`)**: Community feed and categorized open-source project feeds with `AsyncImage` thumbnails (yielding gracefully to text at accessibility font sizes) and code-symbol fallbacks.
+- **Search (`SearchView`)**: Trending hot keywords, local search history management, and paginated keyword search.
+- **Profile, Bookmarks & Points (`ProfileView`, `CollectListView`, `CoinRankView`, `AuthSheetView`)**: Sign in / sign up modal sheet, user level/rank/points summary, saved bookmarks list (with external link bookmarking and swipe-to-unbookmark), global points leaderboard, personal point history, and System / Light / Dark appearance picker.
+- **Article Reader & Progressive iOS 26 UI**: Articles open in `SFSafariViewController`, with long-press system share sheets and swipe/button bookmark actions. On **iOS 26+**, the app adopts `Tab(role: .search)`, `.tabBarMinimizeBehavior(.onScrollDown)`, and `.glassEffect` toast banners, falling back to a floating search button and `.regularMaterial` on iOS 18.
+
+---
+
+## Prerequisites & Run
+
+1. Install **Xcode** with an **iOS 18.2+** SDK and simulator runtime (Kotlin targets support `iosArm64` devices and `iosSimulatorArm64` Apple Silicon simulators).
+2. Ensure **JDK 21** and Android SDK build prerequisites from the root [README](../README.md) are configured.
+3. Open `iosApp/iosApp.xcodeproj`, select the `iosApp` scheme and a simulator or device, then build & run. The Xcode `Compile Kotlin Framework` build phase invokes `:sharedLogic:embedAndSignAppleFrameworkForXcode` automatically.
+4. For physical devices, configure your Development Team under **Signing & Capabilities**.
+
+To run an unsigned simulator build from the repository root:
 
 ```sh
 xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp \
@@ -18,50 +32,23 @@ xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp \
   -derivedDataPath /tmp/wanandroid-ios-build CODE_SIGNING_ALLOWED=NO build
 ```
 
-## Android Studio builds
+---
 
-The `Compile Kotlin Framework` phase always invokes the incremental
-`:sharedLogic:embedAndSignAppleFrameworkForXcode` task, including when Android
-Studio sets `OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED=YES`. That flag alone does not
-guarantee that the IDE has prepared the new `sharedLogic` module. Skipping the
-phase after a clean build can otherwise leave Swift unable to import
-`SharedLogic`; reusing an old framework can also hide Kotlin changes.
+## Android Studio & Xcode Build Phase Notes
 
-Gradle checks whether the framework is up to date for the selected SDK and build
-configuration. Keep this build phase before Compile Sources, and retain the
-`sharedLogic/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)` search path.
-No manual framework build or IDE cache deletion is required.
+The `Compile Kotlin Framework` run-script phase always invokes the incremental `:sharedLogic:embedAndSignAppleFrameworkForXcode` task, including when Android Studio sets `OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED=YES`. Keeping this phase **before** `Compile Sources` and preserving `FRAMEWORK_SEARCH_PATHS` in [Configuration/Config.xcconfig](Configuration/Config.xcconfig):
 
-## State and lifecycle
+```text
+$(SRCROOT)/../sharedLogic/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)
+```
 
-`WanAndroidStore` decodes shared JSON snapshots and publishes presentation state on the main actor. Swift owns tab selection, appearance preferences and article presentation; it does not implement a separate network or pagination stack.
+ensures Swift always links the up-to-date `SharedLogic.framework` without manual framework builds or cache cleanups.
 
-Each native pull-to-refresh action observes the current shared state after dispatching its request. Completion therefore works even when `StateFlow` combines intermediate loading updates. Repeated refreshes replace the previous wait, and cancellation or leaving a feed closes its temporary subscription. The main subscription and client are released with the store.
+---
 
-Feed refresh uses SwiftUI's `List.refreshable` and its system indicator. Reaching the list's last row loads the next shared page through `onAppear`; list-row identity changes after loading so SwiftUI checks visibility again, including when an API page contains no articles but still has a next page. Failed requests stop automatic loading until an explicit retry or a pull to refresh. Existing articles remain visible during refresh and append errors. Loading, empty content, unavailable project categories, errors and the end of a feed all have native SwiftUI states. Feed tabs have no duplicate page heading or refresh toolbar button.
+## State & Lifecycle
 
-## Verification
-
-The Android Studio override case was reproduced with no `sharedLogic/build`
-directory: an unsigned `iphoneos` build with
-`OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED=YES` failed to resolve `SharedLogic` before
-the build-phase fix, then built and linked successfully with the fix.
-
-The standard Xcode 27 Debug simulator build has passed, including its Gradle framework assembly phase and the framework search paths from `Config.xcconfig`, without overriding either. Swift syntax, project/plist validity and whitespace checks also passed. At implementation time no available simulator runtime was installed, so launching the app and visual interaction checks were not performed. On a simulator or device, check all tabs, category changes, article opening, refresh/pagination failures and cancellation, and theme changes.
-
-## Mobile reading design (2026-09-30)
-
-The native feed now includes a section introduction, working shortcuts from home
-to the community and projects, a distinct pinned-article treatment, author and
-date details, and clearer project categories. Cards use semantic system colors,
-a light/dark accent asset, Dynamic Type, and a 760-point maximum reading width.
-Project thumbnails fall back to a code symbol and yield space to text at
-accessibility sizes. Long-pressing an article offers the system share sheet.
-Appearance choices remain persisted through AppStorage. Refresh and pagination
-continue to use the existing native List and shared state subscription.
-
-The updated simulator build passed. Home-feed screenshots were checked at
-standard size and with dark appearance plus accessibility-large text on the
-iPhone 18 Pro simulator. The simulator's original appearance and text size were
-restored afterward. Full tab, category and article interaction testing on iOS
-remains unverified in this round.
+- **`WanAndroidStore` (`@MainActor`)**: Subscribes to `WanAndroidClient.watch` and decodes immutable `NativeAppState` JSON snapshots. Both the primary subscription and client are closed in `deinit`.
+- **Session & Theme Persistence**: `SharedLogic` persists session cookies and search history via `NSUserDefaults.standardUserDefaults` (`IosSessionStorage`). Appearance selection is stored in `@AppStorage("appearance")`.
+- **Pull-to-Refresh & Pagination**: Each `List.refreshable` action awaits completion against state updates for its target section; row identity updates on page advances so SwiftUI re-evaluates `onAppear` even when an intermediate API page contains zero items while `hasMore` remains `true`.
+- **Error Handling**: Failed pagination halts automatic loading until explicit retry while preserving already-loaded items.

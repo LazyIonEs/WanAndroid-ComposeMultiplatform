@@ -1,66 +1,60 @@
 # WanAndroid Web
 
-Web UI uses React, semantic HTML and CSS. `sharedLogic` is a Kotlin/JS library,
-as in the reference KotlinProject. No Compose canvas or Wasm UI is used.
-The Kotlin module owns networking, article parsing, feed state, project
-categories and pagination; React only renders its exported JSON view state.
+**English** | [简体中文](README.zh-CN.md)
 
-## Local development
+The Web client uses **React 18**, **TypeScript 5.8**, semantic HTML/CSS, and **Vite 7**, consuming the Kotlin/JS ES module exported by `:sharedLogic` (`@JsExport WanAndroidWebClient`). No Compose Canvas or Wasm runtime is used—React renders JSON state snapshots emitted by Kotlin/JS.
 
-Requires JDK 21 and Node.js 22.12+ (or a newer supported Node release).
-From the repository root:
+---
+
+## Features & Behavior
+
+- **Full Hash-Routed Navigation**: Supports browser back/forward navigation and direct deep links across `#home`, `#plaza`, `#projects`, `#rank`, `#search`, `#collect`, `#profile`, and `#settings`.
+- **Feeds & Discovery**: `BannerCarousel`, quick-action chips, pinned home articles, Community Plaza, categorized Open-Source Projects, and `SkeletonGrid` loading states.
+- **Search, Auth, Bookmarks & Points**: `AuthModal` (login/register), `SearchPage` (hot keywords + persistent search history), `CollectPage` (my bookmarks + external URL bookmarking), `CoinRankPage` (global leaderboard + personal point history), and `ProfilePage`.
+- **Infinite Scroll & Refresh**: Native `IntersectionObserver` loads subsequent pages automatically (falling back to a **Load More** button in older browsers). Failures preserve existing items and pause automatic paging until retry. Vertical overscroll remains enabled for native mobile browser pull-to-refresh without custom drag hijacking.
+- **Theme, Storage & Security**: `WanAndroidWebClient` persists session cookies and search history in `window.localStorage` (falling back to in-memory storage when unavailable); theme preference (`system` / `light` / `dark`) is saved under `wanandroid.theme`. External article links validate `http(s)` schemes and open with `noopener noreferrer`, while API text is sanitized in Kotlin before rendering.
+- **Accessibility**: Semantic landmarks, skip-to-content link, `aria-live` status announcements, keyboard focus rings, and `prefers-reduced-motion` support.
+
+---
+
+## Local Development
+
+Requires **JDK 21** and **Node.js >= 22.12.0**. Run all npm commands from the **repository root** (so the npm workspace resolves `sharedLogic/build/dist/js/productionLibrary` directly):
 
 ```sh
-./gradlew :sharedLogic:jsBrowserProductionLibraryDistribution
-npm install
+# 1. Build the Kotlin/JS library and install workspace dependencies
+npm run setup:web
+
+# 2. Start Vite dev server at http://127.0.0.1:8080
 npm start
 ```
 
-Open `http://127.0.0.1:8080`. Rebuild the shared Kotlin library after changing
-`sharedLogic`; restart Vite if its dependency cache does not pick up the change.
-The root npm workspace resolves the generated Kotlin package directly and
-installs its transitive dependencies. Install dependencies from the repository
-root, not inside `webApp` or the generated Kotlin package.
+Additional commands from the repository root:
 
 ```sh
-npm run build --workspace webApp
+# Type-check TypeScript against generated Kotlin/JS .d.ts definitions
+npm run typecheck --workspace webApp
+
+# Rebuild sharedLogic JS bundle, type-check, and create production bundle in webApp/dist/
+npm run build:web
+
+# Preview the production bundle at http://127.0.0.1:8081
 npm run preview
 ```
 
-Production preview runs at `http://127.0.0.1:8081`. Both Vite modes proxy `/api/`
-to `https://www.wanandroid.com/`, verify the upstream TLS certificate and
-rewrite upstream cookie domains/paths for the local origin.
+> [!TIP]
+> Rebuild `:sharedLogic:jsBrowserProductionLibraryDistribution` (or run `npm run build:web`) whenever Kotlin code in `sharedLogic` changes; restart Vite if its dependency cache holds an older bundle.
 
-## Deployment
+---
 
-Serve `dist/` from a web server and configure a same-origin `/api/` reverse
-proxy. A static file host alone cannot bypass the upstream API's CORS policy.
-`deploy/nginx.conf` provides an example for nginx with upstream TLS verification
-enabled. Adjust its public hostname, document root, HTTPS termination and CA
-bundle path to your deployment. Do not proxy arbitrary user-provided hosts.
+## Production Deployment
 
-## UI behavior
+Serve `webApp/dist/` behind a **same-origin `/api/` reverse proxy** to `https://www.wanandroid.com/`. Static file hosting alone cannot bypass the upstream API's CORS policy or manage session cookies across origins.
 
-- Home, plaza and project feeds leave vertical overscroll enabled for the
-  browser's native pull-to-refresh. Supporting mobile browsers reload the page;
-  availability depends on the browser and its settings. Desktop users can use
-  the browser's reload command. There are no custom touch/drag gesture handlers.
-- Native `IntersectionObserver` loads the next page when the list bottom comes
-  into view. Loading stops after any request error until an explicit retry;
-  older browsers without this API receive a load-more button.
-- Loading, empty feeds, empty project categories, initial errors, append errors
-  and end-of-list have distinct feedback. Existing articles remain visible when
-  a refresh or append fails. Switching tabs retains loaded content; full browser
-  reloads fetch fresh content. Page-title banners and toolbar refresh buttons
-  have been removed.
-- Articles open only HTTP(S) destinations in a new tab with `noopener noreferrer`.
-  API strings render as text; the client does not inject upstream HTML.
-- URL hashes support browser back/forward navigation and direct tab links.
-- Theme follows the OS by default; users can choose light or dark in Settings.
-  This presentation preference is stored locally when browser storage is available.
-- Semantic navigation, labeled category controls, keyboard focus, loading
-  announcements and reduced-motion preferences are supported.
+Both local Vite modes (`vite.config.ts`) and the reference [deploy/nginx.conf](deploy/nginx.conf) configuration:
 
-The generated Kotlin TypeScript declarations are consumed directly. Run
-`npm run typecheck --workspace webApp` after shared bridge changes to verify the
-integration contract.
+1. Proxy `/api/` to `https://www.wanandroid.com/` with upstream TLS certificate verification (`proxy_ssl_verify on`).
+2. Rewrite `Set-Cookie` domains (`wanandroid.com` / `www.wanandroid.com`) to the public host (`$host`).
+3. Rewrite `Set-Cookie` path from `/` to `/api/`.
+
+Adjust `server_name`, `root`, HTTPS termination, and `proxy_ssl_trusted_certificate` in [deploy/nginx.conf](deploy/nginx.conf) for your host environment. Never proxy arbitrary user-supplied hosts.
